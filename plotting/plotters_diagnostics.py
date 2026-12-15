@@ -195,7 +195,7 @@ def plot_wind_rose(
 # ---------------------------------------------------------------------------
 
 CLEANING_INSTRUMENT = ("OCEANOGRAPHY", "Ferrybox_CTD")
-TRILUX_COLS = ("trilux_chlorophyll", "trilux_phycoerythrin", "trilux_turbidity")
+TRILUX_COLS = ("trilux_chlorophyll", "trilux_phycocyanin", "trilux_turbidity")
 
 
 def plot_cleaning_diagnostics(
@@ -501,11 +501,15 @@ def _covered_intervals(start, end, gap_intervals):
 
 # Not a continuous time series (one time per cast), so "coverage" is meaningless
 COVERAGE_EXCLUDE = {"Seabird_CTD"}
+# The coverage figure shows the ship's sensors only; acoustic instruments
+# (EK80, ADCP, hydrophones) are kept out of it.
+COVERAGE_EXCLUDE_EXPERIMENTS = {"ACOUSTIC"}
 
 
 def plot_coverage_timeline(cruise=None, only_experiments=None, only_instruments=None):
     """
-    Expedition-wide data coverage: one row per instrument, each leg's window as
+    Expedition-wide data coverage of the sensors (acoustic instruments are
+    excluded, see COVERAGE_EXCLUDE_EXPERIMENTS): one row per instrument, each leg's window as
     a grey track with the time that has data drawn over it in blue. Built from
     the gap-analysis workbook, so a gap is a stretch longer than
     GAP_THRESHOLD_MINUTES in the raw combined file. Instruments without data in
@@ -528,6 +532,8 @@ def plot_coverage_timeline(cruise=None, only_experiments=None, only_instruments=
 
     rows, skipped = [], []
     for experiment in EXPERIMENTS:
+        if experiment in COVERAGE_EXCLUDE_EXPERIMENTS:
+            continue
         if only_experiments is not None and experiment not in only_experiments:
             continue
         group = []

@@ -481,7 +481,7 @@ def plot_ferrybox_ctd_panel(
     """
     6-panel diagnostic figure for the Ferrybox_CTD (SooGuard) sensor package:
     Pressure, Temperature, Oxygen, Conductivity & Salinity, Density & Sound
-    Speed, and Chlorophyll/Phycoerythrin & Turbidity, spanning the full leg.
+    Speed, and Chlorophyll/Phycocyanin & Turbidity, spanning the full leg.
 
     Runs ONLY when experiment == "OCEANOGRAPHY" and instrument == "Ferrybox_CTD".
     """
@@ -610,12 +610,12 @@ def plot_ferrybox_ctd_panel(
     if ax2:
         ax2.legend(loc="upper right")
 
-    # Subplot 6: Chlorophyll, Phycoerythrin & Turbidity
+    # Subplot 6: Chlorophyll, Phycocyanin & Turbidity
     ax = axes[5]
     ax2 = None
     chl_cols = [
         ("trilux_chlorophyll", _SOO_GUARD_COLORS["blue"]),
-        ("trilux_phycoerythrin", _SOO_GUARD_COLORS["green"]),
+        ("trilux_phycocyanin", _SOO_GUARD_COLORS["green"]),
     ]
     for col, color in chl_cols:
         if col in d.columns:
@@ -627,7 +627,7 @@ def plot_ferrybox_ctd_panel(
         _plot_with_gaps(ax2, d, time_column, "trilux_turbidity", _SOO_GUARD_COLORS["red"],
                          label=label2, max_gap_seconds=max_gap_seconds)
         ax2.set_ylabel(label2)
-    ax.set_title("Chlorophyll, Phycoerythrin & Turbidity")
+    ax.set_title("Chlorophyll, Phycocyanin & Turbidity")
     ax.legend(loc="upper left")
     if ax2:
         ax2.legend(loc="upper right")

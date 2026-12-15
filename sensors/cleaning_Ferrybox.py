@@ -10,7 +10,7 @@ instrument == "Ferrybox_CTD" and are no-ops otherwise:
   collected while the ship's underway water intake was compromised
   (e.g. shallow water, docking).
 - trilux_zero_clean: blanks out non-positive Trilux sensor readings
-  (chlorophyll, phycoerythrin, turbidity), which are sensor artifacts
+  (chlorophyll, phycocyanin, turbidity), which are sensor artifacts
   rather than valid measurements.
 - hampel_spike_clean: blanks individual/few-point spikes (values way out
   of range relative to their local time neighborhood) in every other
@@ -105,7 +105,7 @@ def trilux_zero_clean(
     *,
     experiment: str,
     instrument: str,
-    cols: tuple[str, ...] = ("trilux_chlorophyll", "trilux_phycoerythrin", "trilux_turbidity"),
+    cols: tuple[str, ...] = ("trilux_chlorophyll", "trilux_phycocyanin", "trilux_turbidity"),
 ) -> pd.DataFrame:
     """
     Blank out (set to NaN) values <= 0 in `cols`, independently per column.

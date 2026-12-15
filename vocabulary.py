@@ -97,7 +97,7 @@ VARIABLES = {
             "ts_temperature_C",
             "ts_pressure",
             "trilux_chlorophyll",
-            "trilux_phycoerythrin",
+            "trilux_phycocyanin",
             "trilux_turbidity",
         ],
 
@@ -317,7 +317,7 @@ RENAME_COLUMNS = {
             "TS_Pressure": "ts_pressure",
             # fluorometer / optical channels (TriLux)
             "2125-051-PL-056_Chlorophyll": "trilux_chlorophyll",
-            "2125-051-PL-056_Phycoerythrin": "trilux_phycoerythrin",
+            "2125-051-PL-056_Phycoerythrin": "trilux_phycocyanin",
             "2125-051-PL-056_Turbidity": "trilux_turbidity",
         },
         "Seabird_CTD":{
@@ -620,7 +620,7 @@ PLOT_LABELS = {
             "ts_pressure": "Water pressure in the sensor chamber (kPa)",
 
             "trilux_chlorophyll": "Chlorophyll A (µg.L⁻¹)",
-            "trilux_phycoerythrin": "Phycoerythrin (µg.L⁻¹ ??)",
+            "trilux_phycocyanin": "Phycocyanin (µg.L⁻¹ ??)",
             "trilux_turbidity": "Turbidity (NTU)",
         },
         "Seabird_CTD": {
