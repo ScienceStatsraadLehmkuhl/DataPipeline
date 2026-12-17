@@ -695,11 +695,22 @@ def plot_gps_sources_expedition(cruise=None, only_experiments=None, only_instrum
 
 
 def run_expedition_diagnostics(cruise=None, only_experiments=None, only_instruments=None) -> int:
-    """All expedition-wide diagnostic figures; a failure in one doesn't stop the other."""
+    """
+    All expedition-wide diagnostic figures; a failure in one doesn't stop the other.
+
+    The data-coverage figure deliberately ignores the run's only_* filters: it
+    always shows every sensor dataset in the gap-analysis workbook (which
+    covers all instruments whatever the filters), so a run limited to one
+    instrument doesn't replace it with a one-row figure.
+    """
     n = 0
-    for name, func in (("data coverage", plot_coverage_timeline), ("GPS sources", plot_gps_sources_expedition)):
+    for name, func, kwargs in (
+        ("data coverage", plot_coverage_timeline, {}),
+        ("GPS sources", plot_gps_sources_expedition,
+         {"only_experiments": only_experiments, "only_instruments": only_instruments}),
+    ):
         try:
-            n += func(cruise, only_experiments=only_experiments, only_instruments=only_instruments)
+            n += func(cruise, **kwargs)
         except Exception as exc:
             print(f"      [ERROR] Expedition {name} plot failed: {exc}")
     return n

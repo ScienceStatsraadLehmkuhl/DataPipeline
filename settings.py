@@ -31,13 +31,13 @@ PROCESSED_ROOT = "/mnt/processed_data"
 # ============================================================
 
 ## Cruise: name of the cruise folder under processed_data
-CRUISE = "2026_SaS"
-#CRUISE = "2025_2026_OOE2"
+#CRUISE = "2026_SaS"
+CRUISE = "2025_2026_OOE2"
 
 ## Leg(s) to run
-#LEG = "18"          # run only one leg
-LEG = [ "14", "15", "16", "17", "18",  "19"]   # run a specific list of legs
-#LEG = None          # run all legs
+#LEG = "19"          # run only one leg
+#LEG = [ "9", "10", "11", "12", "13", "14", "15", "16"]   # run a specific list of legs
+LEG = None          # run all legs
 
 
 # ============================================================
@@ -45,10 +45,10 @@ LEG = [ "14", "15", "16", "17", "18",  "19"]   # run a specific list of legs
 # ============================================================
 
 ## Processing? Plotting? Both?
-MODE = "process"  # "process", "plot", or "both"
+MODE = "plot"  # "process", "plot", or "both"
 
 ## Filters on what gets run (None = no filter, i.e. run everything)
-ONLY_EXPERIMENTS = ["ACOUSTICS"]   # e.g. ["OCEANOGRAPHY", "METEOROLOGY"]; navigation is always included
+ONLY_EXPERIMENTS = None   # e.g. ["OCEANOGRAPHY", "METEOROLOGY"]; navigation is always included
 ONLY_INSTRUMENTS = None   # e.g. ["Ferrybox_CTD"]
 ONLY_VARIABLES = None     # e.g. ["O2_Temperature"]
 
@@ -57,7 +57,7 @@ ONLY_VARIABLES = None     # e.g. ["O2_Temperature"]
 # Acoustics (its own pipeline, run separately from "process sensors" above, see acoustics/main_process_acoustics.py)
 # ============================================================
 
-RUN_ACOUSTICS = True       # whether to run the acoustics pipeline at all
+RUN_ACOUSTICS = None       # whether to run the acoustics pipeline at all
 ONLY_ACOUSTICS = None       # e.g. ["EK80_echos_csv"]; None = run every implemented acoustic source
                             # hydrophone wav anomaly detection: "Hydrophone_{serial}_anomalies"
                             # (its detection parameters are in settings_hydrophone_anomalies.py)
@@ -68,8 +68,8 @@ ONLY_ACOUSTICS = None       # e.g. ["EK80_echos_csv"]; None = run every implemen
 # ============================================================
 
 ## Resampling intervals to generate for the combined dataset
-INTERVALS = ["1D", "1h", "5min"]    # add "3min", "1min", "cleaned" as needed
-
+INTERVALS = ["1D", "1h", "5min", "3min"]    # add "3min", "1min", "cleaned" as needed
+#INTERVALS = ["cleaned"]
 
 # ============================================================
 # Plotting

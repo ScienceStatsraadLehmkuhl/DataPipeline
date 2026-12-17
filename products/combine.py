@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import argparse
+import re
+import tempfile
 import time
 from pathlib import Path
 from typing import Dict, Iterable, List, Tuple
@@ -71,43 +73,118 @@ def iter_files_for_experiment(experiment: str, interval: str, cruise: str | None
         yield from ((leg, p) for p in in_dir.glob(f"{selected_cruise}_LEG{leg}_{experiment}_*{end}"))
 
 
-def combine_and_sort(files_with_leg: List[Tuple[str, Path]], time_col: str = "time") -> pd.DataFrame:
-    dfs = []
-    for leg, f in files_with_leg:
-        df = pd.read_csv(f)
+CHUNK_ROWS = 500_000
+NO_TIME_BUCKET = "no_time"
+# Full-resolution combined files are split into numbered parts of at most this
+# size ({stem}_1.csv, {stem}_2.csv, ...); other intervals stay one file.
+CLEANED_MAX_PART_BYTES = 5_000_000_000
+SPLIT_INTERVALS = ("cleaned",)
 
-        # Skip completely empty files (headers only) or zero rows
-        if df.empty:
-            continue
 
-        # Drop columns that are entirely NA in this chunk (prevents the warning)
-        df = df.dropna(axis=1, how="all")
+def combine_and_sort(
+    files_with_leg: List[Tuple[str, Path]],
+    out_stem: Path,
+    time_col: str = "time",
+    max_part_bytes: int | None = None,
+) -> List[Path]:
+    """
+    Concatenate the leg files sorted on time into {out_stem}.csv, or into
+    {out_stem}_1.csv, _2.csv, ... of at most max_part_bytes each when it is
+    set (every part has the header). Returns the written files ([] if no data).
 
-        df["__leg"] = leg
-        df["__source_file"] = f.name
-        dfs.append(df)
-
-    if not dfs:
-        return pd.DataFrame()
-
-    out = pd.concat(dfs, ignore_index=True)
-
-    if time_col in out.columns:
-        # Sort on the parsed time, and write it back in the canonical format
-        # (leg files written before it was introduced may use another one).
-        out["__time_dt"] = to_utc(out[time_col])
-        out[time_col] = out["__time_dt"].dt.strftime(TIME_FORMAT)
-        out = out.sort_values("__time_dt", kind="mergesort").drop(columns="__time_dt")
-    else:
+    Never holds the whole cruise in memory: full-resolution files run to tens
+    of GB (SXN23 at 10 Hz is ~18 GB of CSV and got the process OOM-killed).
+    Pass 1 streams every file in chunks into per-month bucket files on local
+    disk; pass 2 loads, sorts and writes one month at a time. Legs can't just
+    be stacked because a leg's files may hold rows outside its window (legs
+    overlap). Buckets are filled in file order and sorted stably, so the
+    result matches a stable sort of all rows at once. Columns empty in every
+    file are dropped.
+    """
+    # Column union (header-only reads), in first-seen order
+    columns: List[str] = []
+    for _, f in files_with_leg:
+        columns += [c for c in pd.read_csv(f, nrows=0).columns if c not in columns]
+    columns += ["__leg", "__source_file"]
+    has_time = time_col in columns
+    if not has_time:
         print(f"Warning: no '{time_col}' column found; leaving unsorted.")
 
-    return out
+    non_empty: set = set()
+    buckets: Dict[str, Path] = {}
+    with tempfile.TemporaryDirectory(prefix="combine_") as tmp:
+        for leg, f in files_with_leg:
+            for chunk in pd.read_csv(f, chunksize=CHUNK_ROWS, low_memory=False):
+                if chunk.empty:
+                    continue
+                non_empty.update(chunk.columns[chunk.notna().any()])
+                chunk["__leg"] = leg
+                chunk["__source_file"] = f.name
+                chunk = chunk.reindex(columns=columns)
+                if has_time:
+                    # Canonical time format (leg files written before it was
+                    # introduced may use another one)
+                    t = to_utc(chunk[time_col])
+                    chunk[time_col] = t.dt.strftime(TIME_FORMAT)
+                    keys = t.dt.strftime("%Y-%m").fillna(NO_TIME_BUCKET)
+                else:
+                    keys = pd.Series(NO_TIME_BUCKET, index=chunk.index)
+                for key, part in chunk.groupby(keys, sort=False):
+                    path = buckets.setdefault(key, Path(tmp) / f"{key}.csv")
+                    part.to_csv(path, mode="a", header=not path.exists(), index=False)
+
+        if not buckets:
+            return []
+
+        keep = [c for c in columns if c in non_empty or c in ("__leg", "__source_file")]
+        header = pd.DataFrame(columns=keep).to_csv(index=False).encode()
+        # Written as .part files, renamed only once everything succeeded
+        written: List[Path] = []
+        out = None
+        size = 0
+
+        def next_part():
+            nonlocal out, size
+            if out is not None:
+                out.close()
+            name = f"{out_stem.name}_{len(written) + 1}.csv" if max_part_bytes else f"{out_stem.name}.csv"
+            written.append(out_stem.with_name(name))
+            out = open(written[-1].with_name(name + ".part"), "wb")
+            out.write(header)
+            size = len(header)
+
+        try:
+            next_part()
+            # Months in order, rows without a parseable time last (as sort_values does)
+            for key in sorted(k for k in buckets if k != NO_TIME_BUCKET) + [k for k in buckets if k == NO_TIME_BUCKET]:
+                df = pd.read_csv(buckets[key], low_memory=False)[keep]
+                if has_time and key != NO_TIME_BUCKET:
+                    df = df.iloc[to_utc(df[time_col]).argsort(kind="mergesort")]
+                for start in range(0, len(df), CHUNK_ROWS // 5):
+                    data = df.iloc[start : start + CHUNK_ROWS // 5].to_csv(index=False, header=False).encode()
+                    if max_part_bytes and size > len(header) and size + len(data) > max_part_bytes:
+                        next_part()
+                    out.write(data)
+                    size += len(data)
+                del df
+        finally:
+            out.close()
+
+    # Replace the previous output (single file or any numbered parts)
+    for old in out_stem.parent.glob(f"{out_stem.name}*.csv"):
+        if re.fullmatch(re.escape(out_stem.name) + r"(_\d+)?\.csv", old.name):
+            old.unlink()
+    for path in written:
+        path.with_name(path.name + ".part").replace(path)
+    return written
 
 
-def combine_one_experiment_instrument(experiment: str, instrument: str, interval: str, cruise: str | None = None) -> Path | None:
+def combine_one_experiment_instrument(experiment: str, instrument: str, interval: str, cruise: str | None = None) -> List[Path]:
     """
     Create ONE combined file across ALL legs for a given (experiment, instrument, interval),
     using only files that end with _{interval}.csv (with any middle tokens allowed).
+    Intervals in SPLIT_INTERVALS are written as numbered parts of at most
+    CLEANED_MAX_PART_BYTES instead ({...}_COMBINED_1.csv, _2.csv, ...).
     """
     out_folder = combined_output_folder(interval, cruise=cruise)
     out_folder.mkdir(parents=True, exist_ok=True)
@@ -119,17 +196,11 @@ def combine_one_experiment_instrument(experiment: str, instrument: str, interval
             matched.append((leg, path))
 
     if not matched:
-        return None
+        return []
 
-    df = combine_and_sort(matched, time_col="time")
-    if df.empty:
-        return None
-
-    out_file = out_folder / f"{resolve_cruise(cruise)}_{experiment}_{instrument}_{interval}_COMBINED.csv"
-
-    with open(out_file, "w", newline="") as f:
-        df.to_csv(f, index=False)
-    return out_file
+    out_stem = out_folder / f"{resolve_cruise(cruise)}_{experiment}_{instrument}_{interval}_COMBINED"
+    max_bytes = CLEANED_MAX_PART_BYTES if interval in SPLIT_INTERVALS else None
+    return combine_and_sort(matched, out_stem, time_col="time", max_part_bytes=max_bytes)
 
 
 def ensure_outdir(interval: str, cruise: str | None = None) -> None:
@@ -144,10 +215,10 @@ def combine_all_experiments_instruments_for_interval(
     cruise: str | None = None,
     only_experiments: List[str] | None = None,
     only_instruments: List[str] | None = None,
-) -> Dict[Tuple[str, str], Path]:
-    """Write ONE file per (experiment, instrument) for a given interval, across the whole cruise."""
+) -> Dict[Tuple[str, str], List[Path]]:
+    """Write ONE file (or numbered parts) per (experiment, instrument) for a given interval, across the whole cruise."""
     ensure_outdir(interval, cruise=cruise)
-    outputs: Dict[Tuple[str, str], Path] = {}
+    outputs: Dict[Tuple[str, str], List[Path]] = {}
 
     experiments = EXPERIMENTS
     if only_experiments is not None:
@@ -161,8 +232,10 @@ def combine_all_experiments_instruments_for_interval(
         for instrument in instruments:
             print(f"[{interval}] Combining {experiment} - {instrument}")
             out = combine_one_experiment_instrument(experiment, instrument, interval, cruise=cruise)
-            if out is not None:
+            if out:
                 outputs[(experiment, instrument)] = out
+                if len(out) > 1:
+                    print(f"    split into {len(out)} parts of <= {CLEANED_MAX_PART_BYTES / 1e9:g} GB")
     return outputs
 
 
@@ -171,10 +244,10 @@ def combine_all_intervals(
     cruise: str | None = None,
     only_experiments: List[str] | None = None,
     only_instruments: List[str] | None = None,
-) -> Dict[str, Dict[Tuple[str, str], Path]]:
+) -> Dict[str, Dict[Tuple[str, str], List[Path]]]:
     """Run the full combine process for every interval in INTERVALS."""
     selected_intervals = list(intervals or INTERVALS)
-    all_outputs: Dict[str, Dict[Tuple[str, str], Path]] = {}
+    all_outputs: Dict[str, Dict[Tuple[str, str], List[Path]]] = {}
     for interval in selected_intervals:
         print(f"=== Combining files: {interval} ===")
         outputs = combine_all_experiments_instruments_for_interval(
@@ -184,7 +257,7 @@ def combine_all_intervals(
             only_instruments=only_instruments,
         )
         all_outputs[interval] = outputs
-        print(f"Wrote {len(outputs)} combined file(s) to: {combined_output_folder(interval, cruise=cruise)}")
+        print(f"Wrote {sum(len(v) for v in outputs.values())} combined file(s) to: {combined_output_folder(interval, cruise=cruise)}")
     return all_outputs
 
 
@@ -206,7 +279,7 @@ if __name__ == "__main__":
         only_experiments=args.only_experiments,
         only_instruments=args.only_instruments,
     )
-    total = sum(len(v) for v in all_outputs.values())
+    total = sum(len(files) for outputs in all_outputs.values() for files in outputs.values())
     print(f"\nDone. Wrote {total} combined file(s) across {len(all_outputs)} interval(s) "
           f"to: {combined_output_root(args.cruise)}")
     print(f"Elapsed: {time.time() - start:.1f}s")
