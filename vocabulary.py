@@ -575,7 +575,7 @@ PLOT_LABELS = {
             "relative_wind_direction_deg": "Relative wind direction (°)",
             "relative_wind_speed": "Relative wind speed",
             "true_wind_direction_deg": "True wind direction (°)",
-            "true_wind_speed": "True wind speed",
+            "true_wind_speed": "True wind speed (m/s)",
             "relative_gust_direction_deg_wmo": "Relative gust direction (WMO) (°)",
             "relative_gust_speed_wmo": "Relative gust speed (WMO)",
 
@@ -614,14 +614,14 @@ PLOT_LABELS = {
 
             "o2_sensor_temperature_C": "Water temperature (°C)",
             "o2_air_saturation_pct": "Oxygen saturation (%)",           #Or is it O2 saturation in the water?
-            "o2_concentration": "Oxygen concentration",
+            "o2_concentration": "Oxygen concentration (µM)",
 
             "ts_temperature_C": "Temperature (°C)",
             "ts_pressure": "Water pressure in the sensor chamber (kPa)",
 
             "trilux_chlorophyll": "Chlorophyll A (µg.L⁻¹)",
-            "trilux_phycocyanin": "Phycocyanin (µg.L⁻¹ ??)",
-            "trilux_turbidity": "Turbidity (NTU)",
+            "trilux_phycocyanin": "Phycocyanin (µg.L⁻¹)",
+            "trilux_turbidity": "Turbidity (FTU)",
         },
         "Seabird_CTD": {
             "pressure_dbar": "Depth (m) from pressure strain gauge (dbar)",
